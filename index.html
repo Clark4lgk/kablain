@@ -411,11 +411,11 @@ function telechargerRecu(b){
 let invite=null;const heberge=!(window.google&&google.script),autonome=matchMedia('(display-mode:standalone)').matches||navigator.standalone===true;
 const pomme=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 addEventListener('beforeinstallprompt',e=>{e.preventDefault();invite=e;proposer()});addEventListener('appinstalled',()=>{$('#inst').hidden=true});
-function proposer(){const z=$('#inst');if(autonome)return;if(heberge?(invite||pomme):K.site)z.hidden=false}
+function proposer(){const z=$('#inst');if(autonome)return;if(heberge||K.site)z.hidden=false}
 $('#inst button').onclick=()=>{
   if(!heberge){open(K.site,'_blank','noopener');return}
   if(invite){invite.prompt();invite.userChoice.then(()=>{invite=null;$('#inst').hidden=true});return}
-  D.innerHTML='<div class="tete"><h2 id="d-t">Installer Kablain</h2><button data-fermer aria-label="Fermer">×</button></div><div class="corps"><ol class="guide"><li>Ouvrez cette page dans <b>Safari</b>.</li><li>Touchez le bouton <b>Partager</b> <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M8 7l4-4 4 4M7 11H5v10h14V11h-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></li><li>Choisissez <b>Sur l’écran d’accueil</b>, puis <b>Ajouter</b>.</li></ol><p class="note">La marmite de Kablain apparaît alors avec vos autres applications.</p></div>';D.showModal();
+  D.innerHTML='<div class="tete"><h2 id="d-t">Installer Kablain</h2><button data-fermer aria-label="Fermer">×</button></div><div class="corps"><ol class="guide">'+(pomme?'<li>Ouvrez cette page dans <b>Safari</b>.</li><li>Touchez le bouton <b>Partager</b> <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M8 7l4-4 4 4M7 11H5v10h14V11h-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></li><li>Choisissez <b>Sur l’écran d’accueil</b>, puis <b>Ajouter</b>.</li>':/Android/.test(navigator.userAgent)?'<li>Ouvrez cette page dans <b>Chrome</b>.</li><li>Touchez le menu <b>⋮</b>, en haut à droite.</li><li>Choisissez <b>Installer l’application</b> ou <b>Ajouter à l’écran d’accueil</b>.</li>':'<li>Ouvrez cette page dans <b>Chrome</b> ou <b>Edge</b>.</li><li>Cliquez sur l’icône d’installation, à droite de l’adresse de la page.</li><li>Choisissez <b>Installer</b>.</li>')+'</ol><p class="note">La marmite de Kablain apparaît alors avec vos autres applications.</p></div>';D.showModal();
 };
 if(heberge&&'serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 
