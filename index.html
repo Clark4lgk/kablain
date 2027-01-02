@@ -254,7 +254,18 @@ const ouverture=(function(){
 const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const argent=n=>n.toLocaleString('fr-CA',{minimumFractionDigits:2,maximumFractionDigits:2})+' $';
-const simple=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+/* Recherche : sans accents ni pluriels, dans n'importe quel ordre, puis à une faute près si rien ne correspond. */
+const brut=s=>String(s==null?'':s).toLowerCase().replace(/œ/g,'oe').normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+const VIDES=new Set('a au aux d de des du en et l la le les un une dans'.split(' '));
+const motsDe=s=>brut(s).split(/[^a-z0-9]+/).filter(m=>m&&!VIDES.has(m)).map(m=>m.length>3?m.replace(/[sx]$/,''):m);
+function ecart(a,b){let p=[...Array(b.length+1).keys()],pp=null;for(let i=1;i<=a.length;i++){const c=[i];for(let j=1;j<=b.length;j++){c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));if(pp&&i>1&&j>1&&a[i-1]===b[j-2]&&a[i-2]===b[j-1])c[j]=Math.min(c[j],pp[j-2]+1)}pp=p;p=c}return p}
+const PAREIL=[(q,m)=>m.startsWith(q),(q,m)=>m.includes(q),(q,m)=>{const t=q.length>=8?2:q.length>=4?1:0;if(!t)return m.startsWith(q);const d=ecart(q,m.slice(0,q.length+t));return Math.min(...d.slice(Math.max(1,q.length-t)))<=t}];
+function trouver(q,L,texte){const Q=motsDe(q);if(!Q.length)return new Set(L);
+  for(const f of PAREIL){const r=L.filter(x=>{const M=x.mots||(x.mots=motsDe(texte(x)));return Q.every(k=>M.some(m=>f(k,m)))});if(r.length)return new Set(r)}return new Set()}
+// Rangement : les articles semblables se suivent, du plus petit format au plus grand.
+const volume=f=>{const m=/(?:(\d+) x )?(\d+(?:,\d+)?)\s*(kg|g|mL|L)\b/.exec(f||'');return m?(Number(m[1])||1)*Number(m[2].replace(',','.'))*(m[3]==='kg'||m[3]==='L'?1000:1):0};
+const ranger=(a,b)=>a.cat.localeCompare(b.cat,'fr')||a.nom.localeCompare(b.nom,'fr',{numeric:true})||volume(a.format)-volume(b.format)||String(a.marque).localeCompare(b.marque,'fr');
+const complet=p=>[p.nom,p.marque&&!brut(p.nom).includes(brut(p.marque))?p.marque:'',p.format].filter(Boolean).join(', ');
 const API='https://script.google.com/macros/s/AKfycbwbMbJb0ukd-L106i7JSVTsJhfmCL1pthd9FhbrHmp0qA80sPt36U93mVM9Oa_1qQoI/exec';
 const serveur=(nom,...a)=>window.google&&google.script?new Promise((ok,non)=>google.script.run.withSuccessHandler(ok).withFailureHandler(non)[nom](...a))
   :fetch(API,{method:'POST',body:JSON.stringify({f:nom,a:a})}).then(r=>r.json(),()=>{throw new Error('La connexion a échoué. Réessayez.')}).then(d=>{if(d.erreur)throw new Error(d.erreur);return d.r});
@@ -270,7 +281,7 @@ const art=k=>par[k.split('|')[0]],nomAcc=k=>{const x=(K.accompagnements||[]).fin
 const montant=(n,a)=>{const k=a.lot?Math.floor(n/a.lot.n):0;return Math.round((k*(a.lot?a.lot.prix:0)+(n-k*(a.lot?a.lot.n:0))*a.prix)*100)/100};
 const combien=code=>Object.keys(sac).reduce((s,k)=>s+(k.split('|')[0]===code?sac[k]:0),0);
 const court=n=>(Number.isInteger(n)?String(n):n.toFixed(2).replace('.',','))+' $',direLot=l=>l.n<6?l.n+' pour '+court(l.prix):'Pack de '+l.n+' : '+argent(l.prix);
-const epuise=a=>a.reste===0,entier=a=>a.nom+(a.type==='plat'&&a.format?' ('+a.format+')':'');
+const epuise=a=>a.reste===0,entier=a=>a.type==='plat'?a.nom+(a.format?' ('+a.format+')':''):complet(a);
 const versMaps=()=>'https://www.google.com/maps/dir/?api=1&destination='+encodeURIComponent([K.magasin,K.adresse].filter(Boolean).join(', '))+(K.lieu?'&destination_place_id='+K.lieu:'');
 
 /* ---------- Liste ---------- */
@@ -288,13 +299,13 @@ const carte=a=>a.type==='plat'
  ?(a.cat==='Extras'?'<article class="plat seul" data-c="'+esc(a.plat)+'"><div>':'<article class="plat" data-c="'+esc(a.plat)+'"><div class="photo">'+ASSIETTE+'</div><div>')+'<h3>'+esc(a.nom)+'</h3>'+(a.description?'<p>'+esc(a.description)+'</p>':'')+(a.acc?'<p class="avec">Avec riz ou banane, au choix</p>':'')+(a.jour?'<p class="jour">Offert le '+esc(a.jour)+' seulement</p>':'')+'<div class="tailles">'+A.filter(x=>x.plat===a.plat).map(prix).join('')+'</div></div></article>'
  :'<article class="art" data-c="'+esc(a.code)+'"><div class="vit"></div><h3>'+esc(a.nom)+'</h3><p>'+esc([a.marque,a.format].filter(Boolean).join(', '))+'</p>'+prix(a)+(a.lot?'<button class="lot" data-lot="'+esc(a.code)+'" aria-label="Ajouter '+a.lot.n+' : '+esc(entier(a))+'"'+(!K.ouvert||(a.reste!==undefined&&a.reste<a.lot.n)?' disabled':'')+'>'+direLot(a.lot)+'</button>':'')+'</article>';
 function peindre(){
-  const du=A.filter((a,i)=>a.type===type&&!(a.plat&&i&&A[i-1].plat===a.plat)),cats=[...new Set(du.map(a=>a.cat))],mots=type==='epicerie'?simple($('#q').value).split(/\s+/).filter(Boolean):[];
+  const du=A.filter((a,i)=>a.type===type&&!(a.plat&&i&&A[i-1].plat===a.plat)),cats=[...new Set(du.map(a=>a.cat))],trouves=type==='epicerie'?trouver($('#q').value,du,a=>[a.nom,a.marque,a.format,a.autres,a.cat].join(' ')):new Set(du);
   if(!cats.includes(cat))cat='';
   $('#q').hidden=type==='plat';
   document.querySelectorAll('.onglets button').forEach(b=>b.setAttribute('aria-selected',b.dataset.type===type));
   $('#cats').hidden=!du.length;
   $('#cats').innerHTML=['',...cats].map(c=>'<button class="puce" data-cat="'+esc(c)+'" aria-pressed="'+(c===cat)+'">'+(c?esc(c):'Tout')+'</button>').join('');
-  const vus=du.filter(a=>(!cat||a.cat===cat)&&mots.every(m=>(a.t||(a.t=simple([a.nom,a.marque,a.format,a.cat].join(' ')))).includes(m)));
+  const vus=du.filter(a=>(!cat||a.cat===cat)&&trouves.has(a));
   $('#liste').innerHTML=vus.length?cats.map(c=>{const l=vus.filter(a=>a.cat===c);return l.length?'<section class="sect"><h2>'+esc(c)+'</h2><div class="'+(type==='plat'?'plats':'epi')+'">'+l.map(carte).join('')+'</div></section>':''}).join('')
    :'<div class="vide"><p>'+(type==='plat'&&!du.length?'Le menu du jour arrive bientôt. En attendant, l’épicerie est juste à côté.':'Aucun produit ne correspond à votre recherche.')+'</p></div>';
   document.querySelectorAll('[data-c]').forEach(n=>{if(images[n.dataset.c])poser(n);else oeil.observe(n)});
@@ -447,12 +458,12 @@ $('#liste').addEventListener('click',e=>{const b=e.target.closest('button');if(!
 const haut=()=>{const o=$('.outils');if(o.getBoundingClientRect().top<=0)scrollTo(0,$('#liste').offsetTop-o.offsetHeight)};
 $('#cats').onclick=e=>{const b=e.target.closest('button');if(!b)return;const x=$('#cats').scrollLeft;cat=b.dataset.cat;peindre();$('#cats').scrollLeft=x;haut()};
 $('.onglets').onclick=e=>{const b=e.target.closest('button');if(!b)return;type=b.dataset.type;cat='';peindre();haut()};
-let tq;$('#q').oninput=()=>{clearTimeout(tq);tq=setTimeout(()=>{peindre();haut()},150)};
+let tq;$('#q').oninput=()=>{if($('#q').value.trim())cat='';clearTimeout(tq);tq=setTimeout(()=>{peindre();haut()},150)};
 $('#sac').onclick=panier;$('#suivi').onclick=()=>{recu();relever()};
 
 suivi();
 serveur('chargerCatalogue').then(d=>{
-  K=d;A=d.articles;A.forEach(a=>{par[a.code]=a});
+  K=d;A=d.articles.filter(a=>a.type==='plat').concat(d.articles.filter(a=>a.type!=='plat').sort(ranger));A.forEach(a=>{par[a.code]=a});
   Object.keys(sac).forEach(c=>{const a=art(c);if(!a||a.horsJour||(a.acc?!nomAcc(c):c.includes('|')))delete sac[c];else if(a.reste!==undefined)sac[c]=Math.min(sac[c],a.reste)});
   if(!A.some(a=>a.type==='plat'))type='epicerie';
   etatPage();proposer();
